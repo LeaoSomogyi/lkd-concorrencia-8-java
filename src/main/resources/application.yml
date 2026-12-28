@@ -1,0 +1,67 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: lkd-concorrencia-8-java
+  # A linha deste post. O padrão do Boot 4 é FALSE. Com true, o Tomcat atende cada requisição numa virtual thread nova, e o
+  # applicationTaskExecutor também passa a usá-las. No .NET não há esta chave: é async/await na cadeia inteira.
+  threads:
+    virtual:
+      enabled: ${APP_VIRTUAL_THREADS:true}
+  # Spring Boot 4: as propriedades de conexão saíram de spring.data.mongodb.* e foram para spring.mongodb.*
+  mongodb:
+    uri: ${MONGODB_URI:mongodb://localhost:27017/lkd}
+    representation:
+      # O padrão do Boot é UNSPECIFIED. Nenhum campo é UUID aqui; a linha evita a surpresa no dia em que houver um.
+      uuid: standard
+  data:
+    mongodb:
+      # Os índices são declarados com @Indexed e criados pelo IndexInitializer, que trata SKUs repetidos. (Já é o padrão.)
+      auto-index-creation: false
+      representation:
+        # Também UNSPECIFIED por padrão desde o Spring Data MongoDB 5: sem isto, só o campo com @Field(targetType = DECIMAL128)
+        # sabe virar Decimal128.
+        big-decimal: decimal128
+    web:
+      pageable:
+        # Teto do ?size=. O padrão é 2000, e acima do teto o valor é ajustado em silêncio, sem 400.
+        max-page-size: 100
+        default-page-size: 20
+  mvc:
+    # Erros do MVC em RFC 9457 (post #6). No .NET: AddProblemDetails().
+    problemdetails:
+      enabled: true
+  jackson:
+    mapper:
+      # Ordem das propriedades = ordem de declaração do record (igual ao System.Text.Json). Só estética.
+      sort-properties-alphabetically: false
+
+# Swagger/OpenAPI (padrão da série): mesmas rotas do repo .NET, habilitado sempre.
+springdoc:
+  api-docs:
+    path: /openapi/v1.json
+  swagger-ui:
+    path: /swagger
+  # Sem isto as respostas aparecem como "*/*" no documento (os controllers não declaram "produces").
+  default-produces-media-type: application/json
+
+app:
+  # Chave exigida em POST/PUT/DELETE (header X-Api-Key). Sobrescreva com a env APP_API_KEY.
+  # Em branco, o app não sobe: ver AppProperties (@NotBlank + @Validated).
+  api-key: ${APP_API_KEY:lkd-demo-key}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+logging:
+  pattern:
+    # %X{correlationId} lê o MDC preenchido pelo CorrelationIdFilter
+    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5p [%X{correlationId:--}] %-45.45logger{44} : %m%n"
+  level:
+    root: INFO
+    # Para ver cada fornecedor consultado, com o correlation id da requisição em todas as linhas, descomente:
+    # br.com.leaosomogyi.lkd.concorrencia.gateway: DEBUG
